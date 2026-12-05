@@ -1,4 +1,4 @@
-name: Build unsigned IPA
+name: Build TrollStore IPA
 
 on:
   workflow_dispatch:
@@ -18,6 +18,13 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Install ldid
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ldid
+          ldid -h >/dev/null 2>&1 || true
+
       - name: Unpack source archive
         shell: bash
         run: |
@@ -32,9 +39,12 @@ jobs:
             find source -maxdepth 3 -print
             exit 1
           fi
+          SOURCE_ROOT="$(dirname "$PROJECT")"
+          test -f "$SOURCE_ROOT/App/CloudPanDirect.entitlements"
+          test -f "$SOURCE_ROOT/Tunnel/CloudPanDirectTunnel.entitlements"
           echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
+          echo "SOURCE_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
           echo "Project: $PROJECT"
-          find "$(dirname "$PROJECT")" -maxdepth 4 -path '*/.github/workflows/*' -type f -print || true
 
       - name: Select Xcode scheme
         shell: bash
@@ -43,14 +53,14 @@ jobs:
           xcodebuild -list -json -project "$PROJECT" > /tmp/xcode-list.json
           SCHEME="$(/usr/bin/python3 -c 'import json; d=json.load(open("/tmp/xcode-list.json")); p=d.get("project",{}); s=p.get("schemes",[]); print(s[0] if s else "")')"
           if [ -z "$SCHEME" ]; then
-            echo "No shared Xcode scheme was found. Please add a shared scheme to the project."
+            echo "No shared Xcode scheme was found."
             cat /tmp/xcode-list.json
             exit 1
           fi
           echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
           echo "Using scheme: $SCHEME"
 
-      - name: Build unsigned archive
+      - name: Build archive
         shell: bash
         run: |
           set -euo pipefail
@@ -64,27 +74,41 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
-      
-      - name: Package unsigned IPA
+
+      - name: Sign app and Network Extension with TrollStore entitlements
         shell: bash
         run: |
           set -euo pipefail
           APP="$(find "$RUNNER_TEMP/CloudPanDirect.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -type d -print -quit)"
-          if [ -z "$APP" ]; then
-            echo "No .app product was found in the Xcode archive."
-            find "$RUNNER_TEMP/CloudPanDirect.xcarchive/Products" -maxdepth 4 -print
-            exit 1
-          fi
+          test -n "$APP" || { echo "No .app product was found."; exit 1; }
+          EXTENSION="$(find "$APP/PlugIns" -maxdepth 1 -name '*.appex' -type d -print -quit)"
+          test -n "$EXTENSION" || { echo "Embedded Network Extension was not found."; exit 1; }
+
+          APP_EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          EXT_EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$EXTENSION/Info.plist")"
+          APP_ENTITLEMENTS="$SOURCE_ROOT/App/CloudPanDirect.entitlements"
+          EXT_ENTITLEMENTS="$SOURCE_ROOT/Tunnel/CloudPanDirectTunnel.entitlements"
+
+          echo "Signing app executable: $APP_EXECUTABLE"
+          ldid -S"$APP_ENTITLEMENTS" "$APP/$APP_EXECUTABLE"
+          echo "Signing extension executable: $EXT_EXECUTABLE"
+          ldid -S"$EXT_ENTITLEMENTS" "$EXTENSION/$EXT_EXECUTABLE"
+
+          echo "App entitlements:"
+          ldid -e "$APP/$APP_EXECUTABLE"
+          echo "Extension entitlements:"
+          ldid -e "$EXTENSION/$EXT_EXECUTABLE"
+
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           ditto "$APP" "$RUNNER_TEMP/ipa/Payload/$(basename "$APP")"
-          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/CloudPanDirect-unsigned.ipa" Payload)
-          test -s "$GITHUB_WORKSPACE/CloudPanDirect-unsigned.ipa"
-          ls -lh "$GITHUB_WORKSPACE/CloudPanDirect-unsigned.ipa"
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/CloudPanDirect-TrollStore.ipa" Payload)
+          test -s "$GITHUB_WORKSPACE/CloudPanDirect-TrollStore.ipa"
+          ls -lh "$GITHUB_WORKSPACE/CloudPanDirect-TrollStore.ipa"
 
-      - name: Upload IPA artifact
+      - name: Upload TrollStore IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CloudPanDirect-unsigned-ipa
-          path: CloudPanDirect-unsigned.ipa
+          name: CloudPanDirect-TrollStore-ipa
+          path: CloudPanDirect-TrollStore.ipa
           if-no-files-found: error
           retention-days: 7
