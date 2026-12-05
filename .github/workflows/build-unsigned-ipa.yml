@@ -46,6 +46,15 @@ jobs:
           echo "SOURCE_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
           echo "Project: $PROJECT"
 
+      - name: Inspect diagnostic and App Group implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Swift source files ==="
+          find "$SOURCE_ROOT" -name '*.swift' -maxdepth 6 -print
+          echo "=== Diagnostic and App Group references ==="
+          grep -RniE 'App Group|AppGroup|group\\.|diagnostic|诊断|last.*response|3秒|NEVPNStatus|loadAllFromPreferences|NETunnelProviderSession' "$SOURCE_ROOT" --include='*.swift' | head -n 260 || true
+
       - name: Select Xcode scheme
         shell: bash
         run: |
