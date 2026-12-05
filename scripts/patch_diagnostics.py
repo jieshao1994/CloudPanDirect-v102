@@ -592,14 +592,15 @@ print("Added a sequential fresh-Session ping comparison after the active Session
 
 
 
+
 # 第十阶段：串行化所有 sendProviderMessage 调用。
 replace(
     "App/TunnelController.swift",
-    '    private var manager: NETunnelProviderManager?\\n',
+    'final class TunnelController: ObservableObject {\\n',
+    'final class TunnelController: ObservableObject {\\n'
     '    /// NetworkExtension provider 消息统一排队，避免同一 Session 并发发送。\\n'
     '    private var providerMessageInFlight = false\\n'
     '    private var providerMessageWaiters: [CheckedContinuation<Void, Never>] = []\\n'
-    '    private var manager: NETunnelProviderManager?\\n'
 )
 replace(
     "App/TunnelController.swift",
