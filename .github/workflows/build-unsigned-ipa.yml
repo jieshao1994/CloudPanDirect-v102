@@ -75,6 +75,7 @@ jobs:
           name: CloudPanDirect-diagnostic-source
           path: |
             ${{ env.SOURCE_ROOT }}/App/TunnelController.swift
+            ${{ env.SOURCE_ROOT }}/App/ContentView.swift
             ${{ env.SOURCE_ROOT }}/App/Views/*.swift
             ${{ env.SOURCE_ROOT }}/App/CloudPanDirectApp.swift
             ${{ env.SOURCE_ROOT }}/App/CloudPanDirect.entitlements
