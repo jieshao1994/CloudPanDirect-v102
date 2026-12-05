@@ -119,3 +119,75 @@ replace(
 )
 
 print("Added provider-message transport diagnostics.")
+
+
+# 第三阶段：在 Network Extension 收到消息和实际回包处打点，并把 App 侧回包结果写入导出。
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {\n',
+    '    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {\n'
+    '        let command = String(data: messageData, encoding: .utf8) ?? "<非 UTF-8 消息>"\n'
+    '        ProxyLog.info("收到 App 消息：\\(command)")\n'
+    '        let reply: (Data?) -> Void = { data in\n'
+    '            ProxyLog.info("App 消息回包：\\(command)，\\(data?.count ?? 0) 字节")\n'
+    '            completionHandler?(data)\n'
+    '        }\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '            completionHandler?(\n',
+    '            reply(\n)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '        completionHandler?(Data("ok".utf8))\n',
+    '        reply(Data("ok".utf8))\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '        completionHandler?(try? JSONSerialization.data(withJSONObject: lines))\n',
+    '        reply(try? JSONSerialization.data(withJSONObject: lines))\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '        completionHandler?(try? JSONSerialization.data(withJSONObject: payload))\n',
+    '        reply(try? JSONSerialization.data(withJSONObject: payload))\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '        completionHandler?(data)\n',
+    '        reply(data)\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {\n'
+    '            self.lastProviderMessageFailure = "等待扩展回包超时（\\(Int(timeout)) 秒）"\n'
+    '            once.finish(nil)\n'
+    '        }\n',
+    '        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {\n'
+    '            self.lastProviderMessageFailure = "等待扩展回包超时（\\(Int(timeout)) 秒）"\n'
+    '            ProxyLog.info("App 消息超时：\\(command)，\\(Int(timeout)) 秒")\n'
+    '            once.finish(nil)\n'
+    '        }\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '                try session.sendProviderMessage(Data(command.utf8)) { data in once.finish(data) }\n',
+    '                try session.sendProviderMessage(Data(command.utf8)) { data in\n'
+    '                    ProxyLog.info("App 收到扩展回包：\\(command)，\\(data?.count ?? 0) 字节")\n'
+    '                    once.finish(data)\n'
+    '                }\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '                self.lastProviderMessageFailure = "sendProviderMessage 系统错误：\\((error as NSError).domain) / \\((error as NSError).code) / \\(error.localizedDescription)"\n',
+    '                self.lastProviderMessageFailure = "sendProviderMessage 系统错误：\\((error as NSError).domain) / \\((error as NSError).code) / \\(error.localizedDescription)"\n'
+    '                ProxyLog.info(self.lastProviderMessageFailure ?? "扩展消息发送失败")\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '        out.append("App Group：\\(groupState)    扩展诊断：\\(diagnosticState)")\n',
+    '        out.append("App Group：\\(groupState)    扩展诊断：\\(diagnosticState)")\n'
+    '        out.append("诊断传输：\\(lastProviderMessageFailure ?? "尚无传输错误记录")")\n'
+)
+
+print("Added extension receive/reply tracing and App-side callback logging.")
