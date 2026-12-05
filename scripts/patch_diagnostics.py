@@ -156,7 +156,9 @@ replace(
 )
 replace(
     "Tunnel/PacketTunnelProvider.swift",
+    '        let data = try? JSONSerialization.data(withJSONObject: payload)\n'
     '        completionHandler?(data)\n',
+    '        let data = try? JSONSerialization.data(withJSONObject: payload)\n'
     '        reply(data)\n'
 )
 replace(
