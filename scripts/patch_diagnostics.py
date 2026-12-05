@@ -472,8 +472,14 @@ replace(
     '    }\n'
     '\n'
     '    init() {\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '        config = ConfigStore.load(profile: activeProfile)\n',
+    '        config = ConfigStore.load(profile: activeProfile)\n'
     '        registerProviderMessageSignals()\n'
 )
+
 replace(
     "App/TunnelController.swift",
     '        if let ping = await providerMessage(session, "ping", timeout: 5), String(data: ping, encoding: .utf8) == "pong" {\n',
