@@ -686,18 +686,18 @@ print("Changed startup watchdog to fail explicitly after 15 seconds instead of r
 import re
 replace(
     "App/TunnelController.swift",
-    '    private var manager: NETunnelProviderManager?\\n',
-    '    private var manager: NETunnelProviderManager?\\n'
-    '    /// 仅本进程调用 startVPNTunnel() 后为 true；重启恢复的 Manager 需要重新加载。\\n'
-    '    private var managerStartedTunnelInThisProcess = false\\n'
+    '    private var manager: NETunnelProviderManager?\n',
+    '    private var manager: NETunnelProviderManager?\n'
+    '    /// 仅本进程调用 startVPNTunnel() 后为 true；重启恢复的 Manager 需要重新加载。\n'
+    '    private var managerStartedTunnelInThisProcess = false\n'
 )
 replace(
     "App/TunnelController.swift",
-    '            try manager.connection.startVPNTunnel()\\n'
-    '            refreshStatus()\\n',
-    '            try manager.connection.startVPNTunnel()\\n'
-    '            managerStartedTunnelInThisProcess = true\\n'
-    '            refreshStatus()\\n'
+    '            try manager.connection.startVPNTunnel()\n'
+    '            refreshStatus()\n',
+    '            try manager.connection.startVPNTunnel()\n'
+    '            managerStartedTunnelInThisProcess = true\n'
+    '            refreshStatus()\n'
 )
 controller_path = root / "App/TunnelController.swift"
 controller_text = controller_path.read_text(encoding="utf-8")
