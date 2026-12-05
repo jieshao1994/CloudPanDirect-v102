@@ -594,6 +594,7 @@ print("Added a sequential fresh-Session ping comparison after the active Session
 
 
 
+
 # 第十阶段：串行化所有 sendProviderMessage 调用。
 controller_path = root / "App/TunnelController.swift"
 controller_text = controller_path.read_text(encoding="utf-8")
@@ -604,11 +605,11 @@ if "providerMessageInFlight" not in controller_text:
         raise SystemExit(f"Cannot locate TunnelController declaration. Candidates: {candidates[:5]}")
     class_pos = controller_text.index(class_marker)
     class_open = controller_text.index("{", class_pos) + 1
-    controller_text = (controller_text[:class_open] +
-        '\\n    /// 串行化 Network Extension 消息，避免并发 sendProviderMessage。'
-        '\\n    private var providerMessageInFlight = false'
-        '\\n    private var providerMessageWaiters: [CheckedContinuation<Void, Never>] = []' +
-        controller_text[class_open:])
+    controller_text = controller_text[:class_open] + """
+    /// 串行化 Network Extension 消息，避免并发 sendProviderMessage。
+    private var providerMessageInFlight = false
+    private var providerMessageWaiters: [CheckedContinuation<Void, Never>] = []
+""" + controller_text[class_open:]
 if "private func acquireProviderMessageSlot()" not in controller_text:
     method_marker = "    private func providerMessage(_ session: NETunnelProviderSession,"
     if method_marker not in controller_text:
@@ -641,7 +642,7 @@ method_pos = controller_text.index("    private func providerMessage(_ session: 
 body_pos = controller_text.index(signature_tail, method_pos) + len(signature_tail)
 if "await acquireProviderMessageSlot()" not in controller_text[body_pos:body_pos + 180]:
     controller_text = (controller_text[:body_pos] +
-        "\\n        await acquireProviderMessageSlot()"
+        "\\n        await acquireProviderMessageSlot()" +
         "\\n        defer { releaseProviderMessageSlot() }" +
         controller_text[body_pos:])
 controller_path.write_text(controller_text, encoding="utf-8")
