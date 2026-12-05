@@ -1,0 +1,90 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'CloudPanDirect-v102-源码-20261203-1529.zip'
+      - '.github/workflows/build-unsigned-ipa.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Unpack source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE="CloudPanDirect-v102-源码-20261203-1529.zip"
+          test -f "$ZIP_FILE" || { echo "Source ZIP not found: $ZIP_FILE"; exit 1; }
+          mkdir -p source
+          ditto -x -k "$ZIP_FILE" source
+          PROJECT="$(find source -name 'CloudPanDirect.xcodeproj' -type d -print -quit)"
+          if [ -z "$PROJECT" ]; then
+            echo "CloudPanDirect.xcodeproj was not found after extraction."
+            find source -maxdepth 3 -print
+            exit 1
+          fi
+          echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
+          echo "Project: $PROJECT"
+          find "$(dirname "$PROJECT")" -maxdepth 4 -path '*/.github/workflows/*' -type f -print || true
+
+      - name: Select Xcode scheme
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -list -json -project "$PROJECT" > /tmp/xcode-list.json
+          SCHEME="$(/usr/bin/python3 -c 'import json; d=json.load(open("/tmp/xcode-list.json")); p=d.get("project",{}); s=p.get("schemes",[]); print(s[0] if s else "")')"
+          if [ -z "$SCHEME" ]; then
+            echo "No shared Xcode scheme was found. Please add a shared scheme to the project."
+            cat /tmp/xcode-list.json
+            exit 1
+          fi
+          echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
+          echo "Using scheme: $SCHEME"
+
+      - name: Build unsigned archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/CloudPanDirect.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+      
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$(find "$RUNNER_TEMP/CloudPanDirect.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -type d -print -quit)"
+          if [ -z "$APP" ]; then
+            echo "No .app product was found in the Xcode archive."
+            find "$RUNNER_TEMP/CloudPanDirect.xcarchive/Products" -maxdepth 4 -print
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/$(basename "$APP")"
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/CloudPanDirect-unsigned.ipa" Payload)
+          test -s "$GITHUB_WORKSPACE/CloudPanDirect-unsigned.ipa"
+          ls -lh "$GITHUB_WORKSPACE/CloudPanDirect-unsigned.ipa"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudPanDirect-unsigned-ipa
+          path: CloudPanDirect-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
