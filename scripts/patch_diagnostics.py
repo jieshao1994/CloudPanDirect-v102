@@ -492,3 +492,35 @@ replace(
     '        out.append("扩展进程信号：启动 \\(providerStartCount) 次 / 停止 \\(providerStopCount) 次 / 收到消息 \\(providerMessageReceivedCount) 次 / 调用回包 \\(providerReplyInvokedCount) 次（Darwin 通知，不依赖 App Group）")\n'
 )
 print("Added App Group-independent Darwin notifications for provider lifecycle, message receipt and reply invocation.")
+
+
+# 第八阶段：当前 iOS SDK 的 Swift Darwin 模块未直接导出 notify.h 声明，显式声明系统 C 符号。
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    "import Darwin\\n",
+    "import Darwin\\n"
+    "@_silgen_name(\\"notify_post\\") private func c_notify_post(_ name: UnsafePointer<CChar>) -> Int32\\n"
+)
+replace(
+    "App/TunnelController.swift",
+    "import Darwin\\n",
+    "import Darwin\\n"
+    "@_silgen_name(\\"notify_post\\") private func c_notify_post(_ name: UnsafePointer<CChar>) -> Int32\\n"
+    "@_silgen_name(\\"notify_register_dispatch\\") private func c_notify_register_dispatch(_ name: UnsafePointer<CChar>, _ token: UnsafeMutablePointer<Int32>, _ queue: DispatchQueue, _ handler: @escaping @convention(block) (Int32) -> Void) -> Int32\\n"
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    "notify_post($0)",
+    "c_notify_post($0)"
+)
+replace(
+    "App/TunnelController.swift",
+    "notify_register_dispatch($0, &token, DispatchQueue.main)",
+    "c_notify_register_dispatch($0, &token, DispatchQueue.main)"
+)
+replace(
+    "App/TunnelController.swift",
+    "notify_post($0)",
+    "c_notify_post($0)"
+)
+print("Declared Darwin notify C APIs explicitly for Swift.")
