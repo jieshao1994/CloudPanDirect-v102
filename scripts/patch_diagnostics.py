@@ -8,7 +8,12 @@ def replace(rel, old, new):
     path = root / rel
     text = path.read_text(encoding="utf-8")
     if old not in text:
-        raise SystemExit(f"Expected source text not found in {rel}; refusing partial patch")
+        # The source archive may already contain an earlier diagnostic stage.
+        # Treat an already-applied replacement as success, but still reject drift.
+        if new in text:
+            print(f"Already applied in {rel}; skipping.")
+            return
+        raise SystemExit(f"Expected source text not found in {rel}; replacement is not present")
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 replace(
