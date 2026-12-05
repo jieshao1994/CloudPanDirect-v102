@@ -79,6 +79,7 @@ jobs:
             ${{ env.SOURCE_ROOT }}/App/CloudPanDirect.entitlements
             ${{ env.SOURCE_ROOT }}/Tunnel/PacketTunnelProvider.swift
             ${{ env.SOURCE_ROOT }}/Tunnel/CloudPanDirectTunnel.entitlements
+            ${{ env.SOURCE_ROOT }}/Shared/*.swift
           if-no-files-found: error
           retention-days: 7
 
