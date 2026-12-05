@@ -591,21 +591,19 @@ print("Added a sequential fresh-Session ping comparison after the active Session
 
 
 
+
 # 第十阶段：串行化所有 sendProviderMessage 调用。
 replace(
     "App/TunnelController.swift",
-    '    private var diagnosticsRefreshing = false\\n',
-    '    private var diagnosticsRefreshing = false\\n'
+    '    private var manager: NETunnelProviderManager?\\n',
     '    /// NetworkExtension provider 消息统一排队，避免同一 Session 并发发送。\\n'
     '    private var providerMessageInFlight = false\\n'
     '    private var providerMessageWaiters: [CheckedContinuation<Void, Never>] = []\\n'
+    '    private var manager: NETunnelProviderManager?\\n'
 )
 replace(
     "App/TunnelController.swift",
-    '    private func providerMessage(_ session: NETunnelProviderSession,\\n'
-    '                                 _ command: String,\\n'
-    '                                 timeout: TimeInterval) async -> Data? {\\n'
-    '        let once = ProviderMessageOnce()\\n',
+    '    private func providerMessage(_ session: NETunnelProviderSession,\\n',
     '    private func acquireProviderMessageSlot() async {\\n'
     '        if !providerMessageInFlight {\\n'
     '            providerMessageInFlight = true\\n'
@@ -626,7 +624,11 @@ replace(
     '    }\\n'
     '\\n'
     '    private func providerMessage(_ session: NETunnelProviderSession,\\n'
-    '                                 _ command: String,\\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '                                 timeout: TimeInterval) async -> Data? {\\n'
+    '        let once = ProviderMessageOnce()\\n',
     '                                 timeout: TimeInterval) async -> Data? {\\n'
     '        await acquireProviderMessageSlot()\\n'
     '        defer { releaseProviderMessageSlot() }\\n'
