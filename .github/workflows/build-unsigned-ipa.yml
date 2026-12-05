@@ -46,6 +46,12 @@ jobs:
           echo "SOURCE_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
           echo "Project: $PROJECT"
 
+      - name: Apply diagnostic status fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/patch_diagnostics.py
+
       - name: Inspect diagnostic and App Group implementation
         shell: bash
         run: |
