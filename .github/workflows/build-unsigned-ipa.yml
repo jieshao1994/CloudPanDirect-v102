@@ -6,6 +6,7 @@ on:
     paths:
       - 'CloudPanDirect-v102-源码-修复NetworkExtension权限.zip'
       - '.github/workflows/build-unsigned-ipa.yml'
+      - 'scripts/patch_diagnostics.py'
 
 permissions:
   contents: read
