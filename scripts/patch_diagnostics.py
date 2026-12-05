@@ -290,3 +290,63 @@ replace(
 )
 
 print("Added one-shot timeout settlement and non-nil diagnostic serialization fallbacks.")
+
+
+# 第五阶段：每次诊断前重新读取系统 VPN 配置，核对 App 实际使用的 Provider。
+replace(
+    "App/TunnelController.swift",
+    '        if manager == nil { _ = try? await loadOrCreateManager() }\n',
+    '        // 每次诊断都从系统偏好重新加载，避免继续使用重装前缓存的 NETunnelProviderManager / Session。\n'
+    '        let storedManagers = (try? await NETunnelProviderManager.loadAllFromPreferences()) ?? []\n'
+    '        let matchingManagers = storedManagers.filter { item in\n'
+    '            (item.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == TunnelConstants.providerBundleIdentifier\n'
+    '        }\n'
+    '        if let selected = matchingManagers.first(where: { $0.connection.status == .connected })\n'
+    '            ?? matchingManagers.first(where: { $0.isEnabled })\n'
+    '            ?? matchingManagers.first {\n'
+    '            self.manager = selected\n'
+    '            let providerID = (selected.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier ?? "缺失"\n'
+    '            ProxyLog.info("诊断重新绑定 VPN：\\(selected.localizedDescription ?? "未命名")，Provider=\\(providerID)，状态=\\(selected.connection.status.rawValue)，匹配配置数=\\(matchingManagers.count)")\n'
+    '        } else if manager == nil {\n'
+    '            _ = try? await loadOrCreateManager()\n'
+    '        }\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '        out.append("隧道：\\(statusText)    代理范围：\\(scope.displayName)    接管默认路由：\\(takeOverRoute ? "是" : "否")")\n',
+    '        out.append("隧道：\\(statusText)    代理范围：\\(scope.displayName)    接管默认路由：\\(takeOverRoute ? "是" : "否")")\n'
+    '        let providerID = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier ?? "无"\n'
+    '        let managerName = manager?.localizedDescription ?? "无"\n'
+    '        let managerStatus = manager?.connection.status.rawValue.description ?? "无"\n'
+    '        out.append("VPN 会话：\\(managerName)    Provider：\\(providerID)    状态码：\\(managerStatus)")\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '        return await withCheckedContinuation { (cont: CheckedContinuation<Data?, Never>) in\n'
+    '            once.arm(cont)\n'
+    '            do {\n',
+    '        return await withCheckedContinuation { (cont: CheckedContinuation<Data?, Never>) in\n'
+    '            once.arm(cont)\n'
+    '            ProxyLog.info("发送扩展消息：\\(command)，Session 状态码：\\(session.status.rawValue)")\n'
+    '            do {\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '        let command = String(data: messageData, encoding: .utf8) ?? "<非 UTF-8 消息>"\n'
+    '        ProxyLog.info("收到 App 消息：\\(command)")\n'
+    '        let reply: (Data?) -> Void = { data in\n'
+    '            ProxyLog.info("App 消息回包：\\(command)，\\(data?.count ?? 0) 字节")\n'
+    '            completionHandler?(data)\n'
+    '        }\n',
+    '        let command = String(data: messageData, encoding: .utf8) ?? "<非 UTF-8 消息>"\n'
+    '        ProxyLog.info("收到 App 消息：\\(command)，completionHandler=\\(completionHandler == nil ? "nil" : "可用")")\n'
+    '        guard let completionHandler else {\n'
+    '            ProxyLog.error("App 消息没有 completionHandler：\\(command)，无法回包")\n'
+    '            return\n'
+    '        }\n'
+    '        let reply: (Data?) -> Void = { data in\n'
+    '            ProxyLog.info("App 消息回包：\\(command)，\\(data?.count ?? 0) 字节")\n'
+    '            completionHandler(data)\n'
+    '        }\n'
+)
+print("Added fresh VPN manager rebinding and explicit provider/session diagnostics.")
