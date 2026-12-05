@@ -121,6 +121,7 @@ replace(
 print("Added provider-message transport diagnostics.")
 
 
+
 # 第三阶段：在 Network Extension 收到消息和实际回包处打点，并把 App 侧回包结果写入导出。
 replace(
     "Tunnel/PacketTunnelProvider.swift",
@@ -135,22 +136,23 @@ replace(
 )
 replace(
     "Tunnel/PacketTunnelProvider.swift",
-    '            completionHandler?(\n',
-    '            reply(\n)
-replace(
-    "Tunnel/PacketTunnelProvider.swift",
-    '        completionHandler?(Data("ok".utf8))\n',
-    '        reply(Data("ok".utf8))\n'
+    '            completionHandler?(Data("ok".utf8))\n',
+    '            reply(Data("ok".utf8))\n'
 )
 replace(
     "Tunnel/PacketTunnelProvider.swift",
-    '        completionHandler?(try? JSONSerialization.data(withJSONObject: lines))\n',
-    '        reply(try? JSONSerialization.data(withJSONObject: lines))\n'
+    '            completionHandler?(Data("ok".utf8))\n',
+    '            reply(Data("ok".utf8))\n'
 )
 replace(
     "Tunnel/PacketTunnelProvider.swift",
-    '        completionHandler?(try? JSONSerialization.data(withJSONObject: payload))\n',
-    '        reply(try? JSONSerialization.data(withJSONObject: payload))\n'
+    '            completionHandler?(try? JSONSerialization.data(withJSONObject: lines))\n',
+    '            reply(try? JSONSerialization.data(withJSONObject: lines))\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '            completionHandler?(try? JSONSerialization.data(withJSONObject: payload))\n',
+    '            reply(try? JSONSerialization.data(withJSONObject: payload))\n'
 )
 replace(
     "Tunnel/PacketTunnelProvider.swift",
