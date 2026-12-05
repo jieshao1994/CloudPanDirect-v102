@@ -70,3 +70,51 @@ replace(
 )
 
 print("Applied diagnostic status wording and timeout guard.")
+
+# 第二阶段：区分 sendProviderMessage 的系统错误与真正的等待超时，便于定位无回包原因。
+replace(
+    "App/TunnelController.swift",
+    '    private var diagnosticsRefreshing = false\\n',
+    '    private var diagnosticsRefreshing = false\\n'
+    '    /// 最近一次扩展消息传输失败原因（系统错误或等待超时）。\\n'
+    '    private var lastProviderMessageFailure: String?\\n'
+)
+
+replace(
+    "App/TunnelController.swift",
+    '        let once = ProviderMessageOnce()\\n'
+    '        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { once.finish(nil) }\\n',
+    '        let once = ProviderMessageOnce()\\n'
+    '        lastProviderMessageFailure = nil\\n'
+    '        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {\\n'
+    '            self.lastProviderMessageFailure = "等待扩展回包超时（\\(Int(timeout)) 秒）"\\n'
+    '            once.finish(nil)\\n'
+    '        }\\n'
+)
+
+replace(
+    "App/TunnelController.swift",
+    '            } catch {\\n'
+    '                once.finish(nil)\\n'
+    '            }\\n',
+    '            } catch {\\n'
+    '                self.lastProviderMessageFailure = "sendProviderMessage 系统错误：\\((error as NSError).domain) / \\((error as NSError).code) / \\(error.localizedDescription)"\\n'
+    '                once.finish(nil)\\n'
+    '            }\\n'
+)
+
+replace(
+    "App/TunnelController.swift",
+    '                                                        note: "扩展 3 秒没回诊断")\\n',
+    '                                                        note: lastProviderMessageFailure ?? "扩展诊断请求无回包")\\n'
+)
+
+replace(
+    "App/TunnelController.swift",
+    '            diagnosticsNote = response == nil ? "扩展 3 秒没回诊断（隧道可能正在重启）" : "扩展回的诊断解析失败"\\n',
+    '            diagnosticsNote = response == nil\\n'
+    '                ? "\\(lastProviderMessageFailure ?? \\"扩展没有返回数据\\")；NETunnelProviderSession 状态码：\\(session.status.rawValue)"\\n'
+    '                : "扩展回的诊断解析失败"\\n'
+)
+
+print("Added provider-message transport diagnostics.")
