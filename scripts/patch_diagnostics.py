@@ -389,3 +389,106 @@ replace(
     '        out.append("诊断传输：\\(lastProviderMessageFailure ?? "尚无传输错误记录")")\n'
 )
 print("Added independent ping-pong message channel probe.")
+
+
+# 第七阶段：用 Darwin notify 跨进程回传扩展侧事件，不依赖 App Group。
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    'import NetworkExtension\n',
+    'import NetworkExtension\nimport Darwin\n'
+)
+replace(
+    "App/TunnelController.swift",
+    'import UIKit\n',
+    'import UIKit\nimport Darwin\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '    override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {\n',
+    '    override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {\n'
+    '        "app.sapodilla5177.pomegranate3482.provider.lifecycle.start".withCString { _ = notify_post($0) }\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '    override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {\n',
+    '    override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {\n'
+    '        "app.sapodilla5177.pomegranate3482.provider.lifecycle.stop".withCString { _ = notify_post($0) }\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '        let command = String(data: messageData, encoding: .utf8) ?? "<非 UTF-8 消息>"\n',
+    '        "app.sapodilla5177.pomegranate3482.provider.message.received".withCString { _ = notify_post($0) }\n'
+    '        let command = String(data: messageData, encoding: .utf8) ?? "<非 UTF-8 消息>"\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '            ProxyLog.info("App 消息回包：\\(command)，\\(data?.count ?? 0) 字节")\n'
+    '            completionHandler(data)\n',
+    '            ProxyLog.info("App 消息回包：\\(command)，\\(data?.count ?? 0) 字节")\n'
+    '            "app.sapodilla5177.pomegranate3482.provider.message.reply".withCString { _ = notify_post($0) }\n'
+    '            completionHandler(data)\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '    private var providerPingResult = "尚未测试"\n',
+    '    private var providerPingResult = "尚未测试"\n'
+    '    private var providerMessageReceivedCount = 0\n'
+    '    private var providerReplyInvokedCount = 0\n'
+    '    private var providerStartCount = 0\n'
+    '    private var providerStopCount = 0\n'
+    '    private var providerSignalTokens: [Int32] = []\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '    init() {\n',
+    '    private func registerProviderMessageSignals() {\n'
+    '        let signals: [(String, Int)] = [\n'
+    '            ("app.sapodilla5177.pomegranate3482.provider.message.received", 0),\n'
+    '            ("app.sapodilla5177.pomegranate3482.provider.message.reply", 1),\n'
+    '            ("app.sapodilla5177.pomegranate3482.provider.lifecycle.start", 2),\n'
+    '            ("app.sapodilla5177.pomegranate3482.provider.lifecycle.stop", 3)\n'
+    '        ]\n'
+    '        for (name, kind) in signals {\n'
+    '            var token: Int32 = 0\n'
+    '            let status = name.withCString { notify_register_dispatch($0, &token, DispatchQueue.main) { [weak self] _ in\n'
+    '                guard let self else { return }\n'
+    '                switch kind {\n'
+    '                case 0: self.providerMessageReceivedCount += 1\n'
+    '                case 1: self.providerReplyInvokedCount += 1\n'
+    '                case 2: self.providerStartCount += 1\n'
+    '                case 3: self.providerStopCount += 1\n'
+    '                default: break\n'
+    '                }\n'
+    '            } }\n'
+    '            if status == 0 { providerSignalTokens.append(token) }\n'
+    '            else { ProxyLog.error("注册扩展 Darwin 信号失败：\\(name)，状态=\\(status)") }\n'
+    '        }\n'
+    '    }\n'
+    '\n'
+    '    init() {\n'
+    '        registerProviderMessageSignals()\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '        if let ping = await providerMessage(session, "ping", timeout: 5), String(data: ping, encoding: .utf8) == "pong" {\n',
+    '        let receivedBeforePing = providerMessageReceivedCount\n'
+    '        let repliesBeforePing = providerReplyInvokedCount\n'
+    '        if let ping = await providerMessage(session, "ping", timeout: 5), String(data: ping, encoding: .utf8) == "pong" {\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '            providerPingResult = "失败：\\(lastProviderMessageFailure ?? "未收到 pong")"\n'
+    '        }\n',
+    '            try? await Task.sleep(nanoseconds: 250_000_000)\n'
+    '            let received = providerMessageReceivedCount - receivedBeforePing\n'
+    '            let replies = providerReplyInvokedCount - repliesBeforePing\n'
+    '            providerPingResult = "失败：\\(lastProviderMessageFailure ?? "未收到 pong")；扩展收到信号 +\\(received)，调用回包 +\\(replies)"\n'
+    '        }\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '        out.append("扩展消息探针：\\(providerPingResult)")\n',
+    '        out.append("扩展消息探针：\\(providerPingResult)")\n'
+    '        out.append("扩展进程信号：启动 \\(providerStartCount) 次 / 停止 \\(providerStopCount) 次 / 收到消息 \\(providerMessageReceivedCount) 次 / 调用回包 \\(providerReplyInvokedCount) 次（Darwin 通知，不依赖 App Group）")\n'
+)
+print("Added App Group-independent Darwin notifications for provider lifecycle, message receipt and reply invocation.")
