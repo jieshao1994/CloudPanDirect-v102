@@ -679,3 +679,58 @@ replace(
     '        }\n'
 )
 print("Changed startup watchdog to fail explicitly after 15 seconds instead of reporting a false connected state.")
+
+
+# 第十二阶段：App 重启后重新加载 VPN Manager，避免把恢复出来的包装对象
+# 误当成本进程 startVPNTunnel() 时持有的活动会话句柄。
+import re
+replace(
+    "App/TunnelController.swift",
+    '    private var manager: NETunnelProviderManager?\\n',
+    '    private var manager: NETunnelProviderManager?\\n'
+    '    /// 仅本进程调用 startVPNTunnel() 后为 true；重启恢复的 Manager 需要重新加载。\\n'
+    '    private var managerStartedTunnelInThisProcess = false\\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '            try manager.connection.startVPNTunnel()\\n'
+    '            refreshStatus()\\n',
+    '            try manager.connection.startVPNTunnel()\\n'
+    '            managerStartedTunnelInThisProcess = true\\n'
+    '            refreshStatus()\\n'
+)
+controller_path = root / "App/TunnelController.swift"
+controller_text = controller_path.read_text(encoding="utf-8")
+pattern = r'        // v85：App 被杀后重启时 manager 可能是 nil，先自己重新加载一次，不再干等。\n.*?(?=        guard let manager, let session = manager.connection as\? NETunnelProviderSession else \{)'
+replacement = """        // 只有本进程刚刚启动的隧道才沿用内存中的 Manager。
+        // App 重启后 refresh() 得到的是从偏好设置恢复的包装对象；即使 status 显示 connected，
+        // 也必须重新加载该配置，再从新对象取得 Session。
+        if managerStartedTunnelInThisProcess,
+           let current = manager,
+           (current.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == TunnelConstants.providerBundleIdentifier,
+           current.connection.status == .connected {
+            ProxyLog.info("诊断沿用本进程启动的 VPN 会话：\\(current.localizedDescription ?? "未命名")，状态=\\(current.connection.status.rawValue)")
+        } else {
+            let storedManagers = try await NETunnelProviderManager.loadAllFromPreferences()
+            let matchingManagers = storedManagers.filter {
+                ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == TunnelConstants.providerBundleIdentifier
+            }
+            if let selected = matchingManagers.first(where: { $0.connection.status == .connected })
+                ?? matchingManagers.first(where: { $0.isEnabled })
+                ?? matchingManagers.first {
+                try await selected.loadFromPreferences()
+                self.manager = selected
+                managerStartedTunnelInThisProcess = false
+                let providerID = (selected.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier ?? "缺失"
+                ProxyLog.info("诊断重新加载系统 VPN 配置：\\(selected.localizedDescription ?? "未命名")，Provider=\\(providerID)，状态=\\(selected.connection.status.rawValue)，匹配配置数=\\(matchingManagers.count)")
+            } else if manager == nil {
+                self.manager = try await loadOrCreateManager()
+                managerStartedTunnelInThisProcess = false
+            }
+        }
+"""
+controller_text, count = re.subn(pattern, replacement, controller_text, count=1, flags=re.S)
+if count != 1:
+    raise SystemExit(f"Could not patch restored VPN Manager flow; matches={count}")
+controller_path.write_text(controller_text, encoding="utf-8")
+print("Added explicit VPN Manager reload after App relaunch.")
