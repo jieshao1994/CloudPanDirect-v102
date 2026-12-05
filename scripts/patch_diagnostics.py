@@ -647,3 +647,35 @@ if "await acquireProviderMessageSlot()" not in controller_text[body_pos:body_pos
         controller_text[body_pos:])
 controller_path.write_text(controller_text, encoding="utf-8")
 print("Added FIFO async serialization for Network Extension provider messages.")
+
+
+# 第十一步：启动 watchdog 超时不能伪报成功。让系统得到明确启动错误，
+# 避免 UI 显示 connected 但 startTunnel 实际尚未完成。
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    "enum TunnelError: LocalizedError {\n    case invalidConfig([String])\n",
+    "enum TunnelError: LocalizedError {\n    case invalidConfig([String])\n    case startupTimeout\n"
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '        case .invalidConfig(let issues):\n            return "配置校验未通过：\\n" + issues.joined(separator: "\\n")\n',
+    '        case .invalidConfig(let issues):\n            return "配置校验未通过：\\n" + issues.joined(separator: "\\n")\n'
+    '        case .startupTimeout:\n            return "VPN 扩展启动超过 15 秒，未完成代理监听或网络设置；已取消本次启动，避免误报已连接。"\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    "    private static let startupDeadline: TimeInterval = 6\n",
+    "    private static let startupDeadline: TimeInterval = 15\n"
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '        let watchdog = DispatchWorkItem {\n'
+    '            ProxyLog.error("启动超过 \\(Int(Self.startupDeadline)) 秒，先让隧道就绪（代理可能未就绪）")\n'
+    '            finish.call(nil)\n'
+    '        }\n',
+    '        let watchdog = DispatchWorkItem {\n'
+    '            ProxyLog.error("启动超过 \\(Int(Self.startupDeadline)) 秒仍未完成，返回启动超时错误，不再伪报成功")\n'
+    '            finish.call(TunnelError.startupTimeout)\n'
+    '        }\n'
+)
+print("Changed startup watchdog to fail explicitly after 15 seconds instead of reporting a false connected state.")
