@@ -13,7 +13,8 @@ def replace(rel, old, new):
         if new in text:
             print(f"Already applied in {rel}; skipping.")
             return
-        raise SystemExit(f"Expected source text not found in {rel}; replacement is not present")
+        preview = old[:180].replace("\\n", "\\n")
+        raise SystemExit(f"Expected source text not found in {rel}; replacement is not present. Missing prefix: {preview!r}")
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 replace(
