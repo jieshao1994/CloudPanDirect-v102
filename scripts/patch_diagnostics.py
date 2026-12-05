@@ -534,3 +534,56 @@ replace("Tunnel/PacketTunnelProvider.swift", '"app.sapodilla5177.pomegranate3482
 replace("Tunnel/PacketTunnelProvider.swift", '"app.sapodilla5177.pomegranate3482.provider.message.reply".withCString { _ = notify_post($0) }', '"app.sapodilla5177.pomegranate3482.provider.message.reply".withCString { _ = c_notify_post($0) }')
 replace("App/TunnelController.swift", "notify_register_dispatch($0, &token, DispatchQueue.main)", "c_notify_register_dispatch($0, &token, DispatchQueue.main)")
 print("Declared Darwin notify C APIs explicitly for Swift.")
+
+
+
+# 第九阶段：当前内存 Session 的 ping 失败时，使用重新加载的系统 VPN Manager 做对照探针。
+# 这一步只用于定位消息通道，不改动网关、代理或隧道路由。
+replace(
+    "App/TunnelController.swift",
+    '    private var providerPingResult = "尚未测试"\\n',
+    '    private var providerPingResult = "尚未测试"\\n'
+    '    private var providerReloadedSessionPingResult = "未测试"\\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '        if let ping = await providerMessage(session, "ping", timeout: 5), String(data: ping, encoding: .utf8) == "pong" {\\n'
+    '            providerPingResult = "成功（收到 pong）"\\n'
+    '        } else {\\n'
+    '            try? await Task.sleep(nanoseconds: 250_000_000)\\n'
+    '            let received = providerMessageReceivedCount - receivedBeforePing\\n'
+    '            let replies = providerReplyInvokedCount - repliesBeforePing\\n'
+    '            providerPingResult = "失败：\\(lastProviderMessageFailure ?? "未收到 pong")；扩展收到信号 +\\(received)，调用回包 +\\(replies)"\\n'
+    '        }\\n',
+    '        if let ping = await providerMessage(session, "ping", timeout: 5), String(data: ping, encoding: .utf8) == "pong" {\\n'
+    '            providerPingResult = "成功（收到 pong）"\\n'
+    '            providerReloadedSessionPingResult = "无需对照（当前会话已成功）"\\n'
+    '        } else {\\n'
+    '            try? await Task.sleep(nanoseconds: 250_000_000)\\n'
+    '            let received = providerMessageReceivedCount - receivedBeforePing\\n'
+    '            let replies = providerReplyInvokedCount - repliesBeforePing\\n'
+    '            providerPingResult = "失败：\\(lastProviderMessageFailure ?? "未收到 pong")；扩展收到信号 +\\(received)，调用回包 +\\(replies)"\\n'
+    '            let freshManagers = (try? await NETunnelProviderManager.loadAllFromPreferences()) ?? []\\n'
+    '            let freshManager = freshManagers.first {\\n'
+    '                (\\$0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == TunnelConstants.providerBundleIdentifier\\n'
+    '                    && \\$0.connection.status == .connected\\n'
+    '            }\\n'
+    '            if let freshManager, let freshSession = freshManager.connection as? NETunnelProviderSession {\\n'
+    '                providerReloadedSessionPingResult = "已重载 Session（状态=\\(freshSession.status.rawValue)，配置数=\\(freshManagers.count)）"\\n'
+    '                if let pong = await providerMessage(freshSession, "ping", timeout: 5), String(data: pong, encoding: .utf8) == "pong" {\\n'
+    '                    providerReloadedSessionPingResult += "；成功（收到 pong）"\\n'
+    '                } else {\\n'
+    '                    providerReloadedSessionPingResult += "；失败（\\(lastProviderMessageFailure ?? "无回包")）"\\n'
+    '                }\\n'
+    '            } else {\\n'
+    '                providerReloadedSessionPingResult = "无法取得状态为 connected 的新 Session（匹配配置数=\\(freshManagers.count)）"\\n'
+    '            }\\n'
+    '        }\\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '        out.append("扩展消息探针：\\(providerPingResult)")\\n',
+    '        out.append("扩展消息探针：\\(providerPingResult)")\\n'
+    '        out.append("重新加载 Session 对照：\\(providerReloadedSessionPingResult)")\\n'
+)
+print("Added a sequential fresh-Session ping comparison after the active Session ping fails.")
