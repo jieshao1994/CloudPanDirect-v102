@@ -642,8 +642,8 @@ method_pos = controller_text.index("    private func providerMessage(_ session: 
 body_pos = controller_text.index(signature_tail, method_pos) + len(signature_tail)
 if "await acquireProviderMessageSlot()" not in controller_text[body_pos:body_pos + 180]:
     controller_text = (controller_text[:body_pos] +
-        "\\n        await acquireProviderMessageSlot()" +
-        "\\n        defer { releaseProviderMessageSlot() }" +
+        "\n        await acquireProviderMessageSlot()" +
+        "\n        defer { releaseProviderMessageSlot() }" +
         controller_text[body_pos:])
 controller_path.write_text(controller_text, encoding="utf-8")
 print("Added FIFO async serialization for Network Extension provider messages.")
