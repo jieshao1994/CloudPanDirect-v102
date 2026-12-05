@@ -515,5 +515,7 @@ replace(
     + '@_silgen_name("notify_register_dispatch") private func c_notify_register_dispatch(_ name: UnsafePointer<CChar>, _ token: UnsafeMutablePointer<Int32>, _ queue: DispatchQueue, _ handler: @escaping @convention(block) (Int32) -> Void) -> Int32\n'
 )
 replace("Tunnel/PacketTunnelProvider.swift", "notify_post($0)", "c_notify_post($0)")
+replace("Tunnel/PacketTunnelProvider.swift", "notify_post($0)", "c_notify_post($0)")
+replace("Tunnel/PacketTunnelProvider.swift", "notify_post($0)", "c_notify_post($0)")
 replace("App/TunnelController.swift", "notify_register_dispatch($0, &token, DispatchQueue.main)", "c_notify_register_dispatch($0, &token, DispatchQueue.main)")
 print("Declared Darwin notify C APIs explicitly for Swift.")
