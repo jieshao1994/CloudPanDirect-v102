@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'CloudPanDirect-v102-源码-20261203-1529.zip'
+      - 'CloudPanDirect-v102-源码-修复NetworkExtension权限.zip'
       - '.github/workflows/build-unsigned-ipa.yml'
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="CloudPanDirect-v102-源码-20261203-1529.zip"
+          ZIP_FILE="CloudPanDirect-v102-源码-修复NetworkExtension权限.zip"
           test -f "$ZIP_FILE" || { echo "Source ZIP not found: $ZIP_FILE"; exit 1; }
           mkdir -p source
           ditto -x -k "$ZIP_FILE" source
