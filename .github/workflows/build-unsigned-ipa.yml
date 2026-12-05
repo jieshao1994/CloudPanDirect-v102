@@ -55,6 +55,20 @@ jobs:
           echo "=== Diagnostic and App Group references ==="
           grep -RniE 'App Group|AppGroup|group\\.|diagnostic|诊断|last.*response|3秒|NEVPNStatus|loadAllFromPreferences|NETunnelProviderSession' "$SOURCE_ROOT" --include='*.swift' | head -n 260 || true
 
+      - name: Dump diagnostic implementation for targeted fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          for FILE in \
+            "$SOURCE_ROOT/App/TunnelController.swift" \
+            "$SOURCE_ROOT/Shared/ProxyConfig.swift" \
+            "$SOURCE_ROOT/Tunnel/PacketTunnelProvider.swift" \
+            "$SOURCE_ROOT/App/CloudPanDirect.entitlements" \
+            "$SOURCE_ROOT/Tunnel/CloudPanDirectTunnel.entitlements"; do
+            echo "===== $FILE ====="
+            cat "$FILE"
+          done
+
       - name: Select Xcode scheme
         shell: bash
         run: |
