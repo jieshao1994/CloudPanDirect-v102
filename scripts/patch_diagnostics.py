@@ -711,20 +711,20 @@ replacement = """        // 只有本进程刚刚启动的隧道才沿用内存�
            current.connection.status == .connected {
             ProxyLog.info("诊断沿用本进程启动的 VPN 会话：\\(current.localizedDescription ?? "未命名")，状态=\\(current.connection.status.rawValue)")
         } else {
-            let storedManagers = try await NETunnelProviderManager.loadAllFromPreferences()
+            let storedManagers = (try? await NETunnelProviderManager.loadAllFromPreferences()) ?? []
             let matchingManagers = storedManagers.filter {
                 ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == TunnelConstants.providerBundleIdentifier
             }
             if let selected = matchingManagers.first(where: { $0.connection.status == .connected })
                 ?? matchingManagers.first(where: { $0.isEnabled })
                 ?? matchingManagers.first {
-                try await selected.loadFromPreferences()
+                try? await selected.loadFromPreferences()
                 self.manager = selected
                 managerStartedTunnelInThisProcess = false
                 let providerID = (selected.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier ?? "缺失"
                 ProxyLog.info("诊断重新加载系统 VPN 配置：\\(selected.localizedDescription ?? "未命名")，Provider=\\(providerID)，状态=\\(selected.connection.status.rawValue)，匹配配置数=\\(matchingManagers.count)")
             } else if manager == nil {
-                self.manager = try await loadOrCreateManager()
+                self.manager = try? await loadOrCreateManager()
                 managerStartedTunnelInThisProcess = false
             }
         }
