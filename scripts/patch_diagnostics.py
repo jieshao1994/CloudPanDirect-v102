@@ -593,46 +593,56 @@ print("Added a sequential fresh-Session ping comparison after the active Session
 
 
 
+
 # 第十阶段：串行化所有 sendProviderMessage 调用。
-replace(
-    "App/TunnelController.swift",
-    'final class TunnelController: ObservableObject {\\n',
-    'final class TunnelController: ObservableObject {\\n'
-    '    /// NetworkExtension provider 消息统一排队，避免同一 Session 并发发送。\\n'
-    '    private var providerMessageInFlight = false\\n'
-    '    private var providerMessageWaiters: [CheckedContinuation<Void, Never>] = []\\n'
-)
-replace(
-    "App/TunnelController.swift",
-    '    private func providerMessage(_ session: NETunnelProviderSession,\\n',
-    '    private func acquireProviderMessageSlot() async {\\n'
-    '        if !providerMessageInFlight {\\n'
-    '            providerMessageInFlight = true\\n'
-    '            return\\n'
-    '        }\\n'
-    '        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in\\n'
-    '            providerMessageWaiters.append(continuation)\\n'
-    '        }\\n'
-    '    }\\n'
-    '\\n'
-    '    private func releaseProviderMessageSlot() {\\n'
-    '        if !providerMessageWaiters.isEmpty {\\n'
-    '            let next = providerMessageWaiters.removeFirst()\\n'
-    '            next.resume()\\n'
-    '        } else {\\n'
-    '            providerMessageInFlight = false\\n'
-    '        }\\n'
-    '    }\\n'
-    '\\n'
-    '    private func providerMessage(_ session: NETunnelProviderSession,\\n'
-)
-replace(
-    "App/TunnelController.swift",
-    '                                 timeout: TimeInterval) async -> Data? {\\n'
-    '        let once = ProviderMessageOnce()\\n',
-    '                                 timeout: TimeInterval) async -> Data? {\\n'
-    '        await acquireProviderMessageSlot()\\n'
-    '        defer { releaseProviderMessageSlot() }\\n'
-    '        let once = ProviderMessageOnce()\\n'
-)
+controller_path = root / "App/TunnelController.swift"
+controller_text = controller_path.read_text(encoding="utf-8")
+if "providerMessageInFlight" not in controller_text:
+    class_marker = "TunnelController: ObservableObject"
+    if class_marker not in controller_text:
+        candidates = [line for line in controller_text.splitlines() if "class " in line and "TunnelController" in line]
+        raise SystemExit(f"Cannot locate TunnelController declaration. Candidates: {candidates[:5]}")
+    class_pos = controller_text.index(class_marker)
+    class_open = controller_text.index("{", class_pos) + 1
+    controller_text = (controller_text[:class_open] +
+        '\\n    /// 串行化 Network Extension 消息，避免并发 sendProviderMessage。'
+        '\\n    private var providerMessageInFlight = false'
+        '\\n    private var providerMessageWaiters: [CheckedContinuation<Void, Never>] = []' +
+        controller_text[class_open:])
+if "private func acquireProviderMessageSlot()" not in controller_text:
+    method_marker = "    private func providerMessage(_ session: NETunnelProviderSession,"
+    if method_marker not in controller_text:
+        candidates = [line for line in controller_text.splitlines() if "providerMessage(" in line and "func " in line]
+        raise SystemExit(f"Cannot locate providerMessage method. Candidates: {candidates[:5]}")
+    method_pos = controller_text.index(method_marker)
+    helpers = """    private func acquireProviderMessageSlot() async {
+        if !providerMessageInFlight {
+            providerMessageInFlight = true
+            return
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            providerMessageWaiters.append(continuation)
+        }
+    }
+
+    private func releaseProviderMessageSlot() {
+        if !providerMessageWaiters.isEmpty {
+            let next = providerMessageWaiters.removeFirst()
+            next.resume()
+        } else {
+            providerMessageInFlight = false
+        }
+    }
+
+"""
+    controller_text = controller_text[:method_pos] + helpers + controller_text[method_pos:]
+signature_tail = "timeout: TimeInterval) async -> Data? {"
+method_pos = controller_text.index("    private func providerMessage(_ session: NETunnelProviderSession,")
+body_pos = controller_text.index(signature_tail, method_pos) + len(signature_tail)
+if "await acquireProviderMessageSlot()" not in controller_text[body_pos:body_pos + 180]:
+    controller_text = (controller_text[:body_pos] +
+        "\\n        await acquireProviderMessageSlot()"
+        "\\n        defer { releaseProviderMessageSlot() }" +
+        controller_text[body_pos:])
+controller_path.write_text(controller_text, encoding="utf-8")
 print("Added FIFO async serialization for Network Extension provider messages.")
