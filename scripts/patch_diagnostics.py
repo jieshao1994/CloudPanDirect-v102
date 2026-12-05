@@ -112,8 +112,9 @@ replace(
 replace(
     "App/TunnelController.swift",
     '            diagnosticsNote = response == nil ? "扩展 3 秒没回诊断（隧道可能正在重启）" : "扩展回的诊断解析失败"\n',
+    '            let transportFailure = lastProviderMessageFailure ?? "扩展没有返回数据"\n'
     '            diagnosticsNote = response == nil\n'
-    '                ? "\\(lastProviderMessageFailure ?? \\"扩展没有返回数据\\")；NETunnelProviderSession 状态码：\\(session.status.rawValue)"\n'
+    '                ? "\\(transportFailure)；NETunnelProviderSession 状态码：\\(session.status.rawValue)"\n'
     '                : "扩展回的诊断解析失败"\n'
 )
 
