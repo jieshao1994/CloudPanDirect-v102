@@ -352,46 +352,40 @@ replace(
 print("Added fresh VPN manager rebinding and explicit provider/session diagnostics.")
 
 
-# 第六阶段：增加不依赖 JSON / 流量统计的 ping-pong 消息通道探针。
+# 第六阶段：增加独立 ping-pong 探针，确认 Network Extension 消息通道本身。
 replace(
     "Tunnel/PacketTunnelProvider.swift",
-    '        if let text = String(data: messageData, encoding: .utf8), text == "resetTraffic" {\\n',
-    '        if let text = String(data: messageData, encoding: .utf8), text == "ping" {\\n'
-    '            ProxyLog.info("收到独立 ping 探针")\\n'
-    '            reply(Data("pong".utf8))\\n'
-    '            return\\n'
-    '        }\\n'
-    '        if let text = String(data: messageData, encoding: .utf8), text == "resetTraffic" {\\n'
+    '        if let text = String(data: messageData, encoding: .utf8), text == "resetTraffic" {\n',
+    '        if let text = String(data: messageData, encoding: .utf8), text == "ping" {\n'
+    '            ProxyLog.info("收到独立 ping 探针")\n'
+    '            reply(Data("pong".utf8))\n'
+    '            return\n'
+    '        }\n'
+    '        if let text = String(data: messageData, encoding: .utf8), text == "resetTraffic" {\n'
 )
-
 replace(
     "App/TunnelController.swift",
-    '    private var lastProviderMessageFailure: String?\\n',
-    '    private var lastProviderMessageFailure: String?\\n'
-    '    /// 独立 ping-pong 探针结果，不依赖 App Group、JSON 或流量统计。\\n'
-    '    private var providerPingResult = "尚未测试"\\n'
+    '    private var lastProviderMessageFailure: String?\n',
+    '    private var lastProviderMessageFailure: String?\n'
+    '    private var providerPingResult = "尚未测试"\n'
 )
-
 replace(
     "App/TunnelController.swift",
-    '        // 诊断消息允许较慢的扩展有更多响应时间；上面的锁避免请求重叠。\\n'
-    '        let response = await providerMessage(session, "diag", timeout: 5)\\n',
-    '        // 先发最小 ping 探针：只有扩展确实收到消息并调用 completionHandler，App 才会收到 pong。\\n'
-    '        if let ping = await providerMessage(session, "ping", timeout: 5),\\n'
-    '           String(data: ping, encoding: .utf8) == "pong" {\\n'
-    '            providerPingResult = "成功（收到 pong）"\\n'
-    '        } else {\\n'
-    '            providerPingResult = "失败：\\(lastProviderMessageFailure ?? "未收到 pong")"\\n'
-    '        }\\n'
-    '        // 诊断消息允许较慢的扩展有更多响应时间；上面的锁避免请求重叠。\\n'
-    '        let response = await providerMessage(session, "diag", timeout: 5)\\n'
+    '        // 诊断消息允许较慢的扩展有更多响应时间；上面的锁避免请求重叠。\n'
+    '        let response = await providerMessage(session, "diag", timeout: 5)\n',
+    '        // 先执行最小 ping 探针，不经过 JSON 和流量统计。\n'
+    '        if let ping = await providerMessage(session, "ping", timeout: 5), String(data: ping, encoding: .utf8) == "pong" {\n'
+    '            providerPingResult = "成功（收到 pong）"\n'
+    '        } else {\n'
+    '            providerPingResult = "失败：\\(lastProviderMessageFailure ?? "未收到 pong")"\n'
+    '        }\n'
+    '        // 诊断消息允许较慢的扩展有更多响应时间；上面的锁避免请求重叠。\n'
+    '        let response = await providerMessage(session, "diag", timeout: 5)\n'
 )
-
 replace(
     "App/TunnelController.swift",
-    '        out.append("诊断传输：\\(lastProviderMessageFailure ?? "尚无传输错误记录")")\\n',
-    '        out.append("扩展消息探针：\\(providerPingResult)")\\n'
-    '        out.append("诊断传输：\\(lastProviderMessageFailure ?? "尚无传输错误记录")")\\n'
+    '        out.append("诊断传输：\\(lastProviderMessageFailure ?? "尚无传输错误记录")")\n',
+    '        out.append("扩展消息探针：\\(providerPingResult)")\n'
+    '        out.append("诊断传输：\\(lastProviderMessageFailure ?? "尚无传输错误记录")")\n'
 )
-
-print("Added independent ping-pong probe and exported its result.")
+print("Added independent ping-pong message channel probe.")
