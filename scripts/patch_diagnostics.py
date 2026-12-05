@@ -587,3 +587,49 @@ replace(
     '        out.append("重新加载 Session 对照：\\(providerReloadedSessionPingResult)")\n'
 )
 print("Added a sequential fresh-Session ping comparison after the active Session ping fails.")
+
+
+# 第十阶段：串行化所有 sendProviderMessage 调用。
+# 诊断、实时流量轮询和日志读取此前可能并发调用同一个 NETunnelProviderSession；
+# NetworkExtension 的 provider 消息通道按单条请求串行使用，避免并发请求导致回调 nil。
+replace(
+    "App/TunnelController.swift",
+    '    private var lastProviderMessageFailure: String?\\n',
+    '    private var lastProviderMessageFailure: String?\\n'
+    '    /// NetworkExtension 的 provider 消息统一排队，避免同一 Session 并发 sendProviderMessage。\\n'
+    '    private var providerMessageInFlight = false\\n'
+    '    private var providerMessageWaiters: [CheckedContinuation<Void, Never>] = []\\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '    private func providerMessage(_ session: NETunnelProviderSession,\\n'
+    '                                 _ command: String,\\n'
+    '                                 timeout: TimeInterval) async -> Data? {\\n'
+    '        let once = ProviderMessageOnce()\\n',
+    '    private func acquireProviderMessageSlot() async {\\n'
+    '        if !providerMessageInFlight {\\n'
+    '            providerMessageInFlight = true\\n'
+    '            return\\n'
+    '        }\\n'
+    '        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in\\n'
+    '            providerMessageWaiters.append(continuation)\\n'
+    '        }\\n'
+    '    }\\n'
+    '\\n'
+    '    private func releaseProviderMessageSlot() {\\n'
+    '        if !providerMessageWaiters.isEmpty {\\n'
+    '            let next = providerMessageWaiters.removeFirst()\\n'
+    '            next.resume()\\n'
+    '        } else {\\n'
+    '            providerMessageInFlight = false\\n'
+    '        }\\n'
+    '    }\\n'
+    '\\n'
+    '    private func providerMessage(_ session: NETunnelProviderSession,\\n'
+    '                                 _ command: String,\\n'
+    '                                 timeout: TimeInterval) async -> Data? {\\n'
+    '        await acquireProviderMessageSlot()\\n'
+    '        defer { releaseProviderMessageSlot() }\\n'
+    '        let once = ProviderMessageOnce()\\n'
+)
+print("Added a FIFO async gate so only one provider message is in flight per TunnelController.")
