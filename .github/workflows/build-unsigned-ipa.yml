@@ -69,6 +69,19 @@ jobs:
             cat "$FILE"
           done
 
+      - name: Upload diagnostic source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudPanDirect-diagnostic-source
+          path: |
+            ${{ env.SOURCE_ROOT }}/App/TunnelController.swift
+            ${{ env.SOURCE_ROOT }}/App/CloudPanDirectApp.swift
+            ${{ env.SOURCE_ROOT }}/App/CloudPanDirect.entitlements
+            ${{ env.SOURCE_ROOT }}/Tunnel/PacketTunnelProvider.swift
+            ${{ env.SOURCE_ROOT }}/Tunnel/CloudPanDirectTunnel.entitlements
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Select Xcode scheme
         shell: bash
         run: |
