@@ -590,12 +590,12 @@ print("Added a sequential fresh-Session ping comparison after the active Session
 
 
 
+
 # 第十阶段：串行化所有 sendProviderMessage 调用。
-# 实时流量轮询、日志读取和诊断此前可能并发调用同一个 NETunnelProviderSession。
 replace(
     "App/TunnelController.swift",
-    '    private var providerReloadedSessionPingResult = "未测试"\\n',
-    '    private var providerReloadedSessionPingResult = "未测试"\\n'
+    '    private var diagnosticsRefreshing = false\\n',
+    '    private var diagnosticsRefreshing = false\\n'
     '    /// NetworkExtension provider 消息统一排队，避免同一 Session 并发发送。\\n'
     '    private var providerMessageInFlight = false\\n'
     '    private var providerMessageWaiters: [CheckedContinuation<Void, Never>] = []\\n'
