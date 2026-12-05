@@ -195,3 +195,98 @@ replace(
 )
 
 print("Added extension receive/reply tracing and App-side callback logging.")
+
+
+# 第四阶段：修复超时与回调竞速，并确保扩展序列化失败时返回可诊断的数据。
+replace(
+    "App/TunnelController.swift",
+    '        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {\n'
+    '            self.lastProviderMessageFailure = "等待扩展回包超时（\\(Int(timeout)) 秒）"\n'
+    '            ProxyLog.info("App 消息超时：\\(command)，\\(Int(timeout)) 秒")\n'
+    '            once.finish(nil)\n'
+    '        }\n',
+    '        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {\n'
+    '            if once.finish(nil) {\n'
+    '                self.lastProviderMessageFailure = "等待扩展回包超时（\\(Int(timeout)) 秒）"\n'
+    '                ProxyLog.info("App 消息超时：\\(command)，\\(Int(timeout)) 秒")\n'
+    '            }\n'
+    '        }\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '                try session.sendProviderMessage(Data(command.utf8)) { data in\n'
+    '                    ProxyLog.info("App 收到扩展回包：\\(command)，\\(data?.count ?? 0) 字节")\n'
+    '                    once.finish(data)\n'
+    '                }\n',
+    '                try session.sendProviderMessage(Data(command.utf8)) { data in\n'
+    '                    if once.finish(data) {\n'
+    '                        if let data {\n'
+    '                            self.lastProviderMessageFailure = nil\n'
+    '                            ProxyLog.info("App 收到扩展回包：\\(command)，\\(data.count) 字节")\n'
+    '                        } else {\n'
+    '                            self.lastProviderMessageFailure = "扩展回调返回 nil（没有数据）"\n'
+    '                            ProxyLog.info("App 收到扩展回包：\\(command)，nil（没有数据）")\n'
+    '                        }\n'
+    '                    } else {\n'
+    '                        ProxyLog.info("App 收到迟到回包：\\(command)，\\(data?.count ?? 0) 字节（已超时结算）")\n'
+    '                    }\n'
+    '                }\n'
+)
+replace(
+    "App/TunnelController.swift",
+    '    func finish(_ value: Data?) {\n'
+    '        lock.lock()\n'
+    '        if finished {\n'
+    '            lock.unlock()\n'
+    '            return\n'
+    '        }\n'
+    '        finished = true\n'
+    '        let pending = continuation\n'
+    '        continuation = nil\n'
+    '        lock.unlock()\n'
+    '        pending?.resume(returning: value)\n'
+    '    }\n',
+    '    @discardableResult\n'
+    '    func finish(_ value: Data?) -> Bool {\n'
+    '        lock.lock()\n'
+    '        if finished {\n'
+    '            lock.unlock()\n'
+    '            return false\n'
+    '        }\n'
+    '        finished = true\n'
+    '        let pending = continuation\n'
+    '        continuation = nil\n'
+    '        lock.unlock()\n'
+    '        pending?.resume(returning: value)\n'
+    '        return true\n'
+    '    }\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '            let lines = ProxyLog.recentLines(limit: 800)\n'
+    '            reply(try? JSONSerialization.data(withJSONObject: lines))\n',
+    '            let lines = ProxyLog.recentLines(limit: 800)\n'
+    '            let data = (try? JSONEncoder().encode(lines)) ?? Data("[]".utf8)\n'
+    '            reply(data)\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '            reply(try? JSONSerialization.data(withJSONObject: payload))\n',
+    '            let data = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data("{}".utf8)\n'
+    '            reply(data)\n'
+)
+replace(
+    "Tunnel/PacketTunnelProvider.swift",
+    '        let data = try? JSONSerialization.data(withJSONObject: payload)\n'
+    '        reply(data)\n',
+    '        let data: Data\n'
+    '        do {\n'
+    '            data = try JSONSerialization.data(withJSONObject: payload)\n'
+    '        } catch {\n'
+    '            ProxyLog.error("诊断 JSON 序列化失败：\\(error.localizedDescription)")\n'
+    '            data = Data("{\\"diagnosticSerializationError\\":\\"failed\\"}".utf8)\n'
+    '        }\n'
+    '        reply(data)\n'
+)
+
+print("Added one-shot timeout settlement and non-nil diagnostic serialization fallbacks.")
