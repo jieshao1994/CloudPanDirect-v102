@@ -514,8 +514,9 @@ replace(
     + '@_silgen_name("notify_post") private func c_notify_post(_ name: UnsafePointer<CChar>) -> Int32\n'
     + '@_silgen_name("notify_register_dispatch") private func c_notify_register_dispatch(_ name: UnsafePointer<CChar>, _ token: UnsafeMutablePointer<Int32>, _ queue: DispatchQueue, _ handler: @escaping @convention(block) (Int32) -> Void) -> Int32\n'
 )
-replace("Tunnel/PacketTunnelProvider.swift", "notify_post($0)", "c_notify_post($0)")
-replace("Tunnel/PacketTunnelProvider.swift", "notify_post($0)", "c_notify_post($0)")
-replace("Tunnel/PacketTunnelProvider.swift", "notify_post($0)", "c_notify_post($0)")
+replace("Tunnel/PacketTunnelProvider.swift", '"app.sapodilla5177.pomegranate3482.provider.lifecycle.start".withCString { _ = notify_post($0) }', '"app.sapodilla5177.pomegranate3482.provider.lifecycle.start".withCString { _ = c_notify_post($0) }')
+replace("Tunnel/PacketTunnelProvider.swift", '"app.sapodilla5177.pomegranate3482.provider.lifecycle.stop".withCString { _ = notify_post($0) }', '"app.sapodilla5177.pomegranate3482.provider.lifecycle.stop".withCString { _ = c_notify_post($0) }')
+replace("Tunnel/PacketTunnelProvider.swift", '"app.sapodilla5177.pomegranate3482.provider.message.received".withCString { _ = notify_post($0) }', '"app.sapodilla5177.pomegranate3482.provider.message.received".withCString { _ = c_notify_post($0) }')
+replace("Tunnel/PacketTunnelProvider.swift", '"app.sapodilla5177.pomegranate3482.provider.message.reply".withCString { _ = notify_post($0) }', '"app.sapodilla5177.pomegranate3482.provider.message.reply".withCString { _ = c_notify_post($0) }')
 replace("App/TunnelController.swift", "notify_register_dispatch($0, &token, DispatchQueue.main)", "c_notify_register_dispatch($0, &token, DispatchQueue.main)")
 print("Declared Darwin notify C APIs explicitly for Swift.")
