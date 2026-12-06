@@ -734,3 +734,37 @@ if count != 1:
     raise SystemExit(f"Could not patch restored VPN Manager flow; matches={count}")
 controller_path.write_text(controller_text, encoding="utf-8")
 print("Added explicit VPN Manager reload after App relaunch.")
+
+
+# 第十三阶段：诊断探针优先使用刚从系统偏好设置重新加载的 Manager/Session。
+# 之前仅在「本进程启动」时沿用内存对象；实测该对象 status=connected 但消息未投递。
+# 每次诊断都先刷新系统对象，避免持有过期的 NETunnelProviderSession 包装。
+controller_path = root / "App/TunnelController.swift"
+controller_text = controller_path.read_text(encoding="utf-8")
+pattern = r'        // 只有本进程刚刚启动的隧道才沿用内存中的 Manager\\..*?(?=        guard let manager, let session = manager.connection as\\? NETunnelProviderSession else \\{)'
+replacement = """        // 每次诊断先从系统偏好设置重新取得 Manager，避免沿用过期的 Session 包装对象。
+        let storedManagers = (try? await NETunnelProviderManager.loadAllFromPreferences()) ?? []
+        let matchingManagers = storedManagers.filter {
+            ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == TunnelConstants.providerBundleIdentifier
+        }
+        if let selected = matchingManagers.first(where: { $0.connection.status == .connected }) {
+            try? await selected.loadFromPreferences()
+            self.manager = selected
+            managerStartedTunnelInThisProcess = false
+            ProxyLog.info("诊断使用刚重载的 VPN Session：\\(selected.localizedDescription ?? "未命名")，状态=\\(selected.connection.status.rawValue)，匹配配置数=\\(matchingManagers.count)")
+        } else if let current = manager,
+                  (current.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == TunnelConstants.providerBundleIdentifier,
+                  current.connection.status == .connected {
+            ProxyLog.info("系统重载未返回 connected 项，暂用当前 VPN Session：\\(current.localizedDescription ?? "未命名")")
+        } else if let selected = matchingManagers.first(where: { $0.isEnabled }) ?? matchingManagers.first {
+            try? await selected.loadFromPreferences()
+            self.manager = selected
+            managerStartedTunnelInThisProcess = false
+            ProxyLog.info("诊断重载 VPN 配置但当前非连接状态：\\(selected.connection.status.rawValue)，匹配配置数=\\(matchingManagers.count)")
+        }
+"""
+controller_text, count = re.subn(pattern, replacement, controller_text, count=1, flags=re.S)
+if count != 1:
+    raise SystemExit(f"Could not replace diagnostic Session selection block; matches={count}")
+controller_path.write_text(controller_text, encoding="utf-8")
+print("Diagnostic now prefers a freshly reloaded connected VPN Session.")
