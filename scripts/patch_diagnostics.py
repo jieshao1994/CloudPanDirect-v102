@@ -741,7 +741,7 @@ print("Added explicit VPN Manager reload after App relaunch.")
 # 每次诊断都先刷新系统对象，避免持有过期的 NETunnelProviderSession 包装。
 controller_path = root / "App/TunnelController.swift"
 controller_text = controller_path.read_text(encoding="utf-8")
-pattern = r'        // 只有本进程刚刚启动的隧道才沿用内存中的 Manager\\..*?(?=        guard let manager, let session = manager.connection as\\? NETunnelProviderSession else \\{)'
+pattern = r'        // 只有本进程刚刚启动的隧道才沿用内存中的 Manager\..*?(?=        guard let manager, let session = manager.connection as\? NETunnelProviderSession else \{)'
 replacement = """        // 每次诊断先从系统偏好设置重新取得 Manager，避免沿用过期的 Session 包装对象。
         let storedManagers = (try? await NETunnelProviderManager.loadAllFromPreferences()) ?? []
         let matchingManagers = storedManagers.filter {
